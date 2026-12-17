@@ -8,8 +8,11 @@ function loadScript() {
   const script = fs.readFileSync(path.join(__dirname, "Code.gs"), "utf8");
   const runtime = vm.createContext({
     Utilities: {
-      base64DecodeWebSafe: value => Buffer.from(value, "base64url"),
-      newBlob: bytes => ({ getDataAsString: () => bytes.toString("utf8") }),
+      base64DecodeWebSafe: value => {
+        if (typeof value !== "string" || value.length % 4 !== 0) throw new Error("Base64 sin relleno");
+        return Buffer.from(value, "base64url");
+      },
+      newBlob: bytes => ({ getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
     },
   });
   vm.runInContext(script, runtime);
@@ -69,4 +72,19 @@ test("prepara texto copiable con el saldo pendiente y la cobertura", () => {
   assert.match(message, /Planta alta: 130,00 kWh → 39,00 €/);
   assert.match(message, /Pendiente de asignar: 100,00 kWh → 30,00 €/);
   assert.match(message, /cobertura completa de las lecturas está sin verificar/);
+});
+
+test("lee la factura cuando el servicio avanzado de Gmail entrega bytes", () => {
+  const script = loadScript();
+  const email = mail("Del 10/03/2026 al 09/04/2026 - 30 días");
+  const part = email.payload.parts[0];
+  part.body.data = Array.from(Buffer.from(part.body.data, "base64url"));
+  assert.equal(script.leerFactura(email, config).cents, 9000);
+});
+
+test("añade el relleno que Apps Script requiere para Base64", () => {
+  const script = loadScript();
+  const encoded = Buffer.from("luz ña").toString("base64url");
+  assert.notEqual(encoded.length % 4, 0);
+  assert.equal(script.cuerpoPlano({ mimeType: "text/plain", body: { data: encoded } }), "luz ña");
 });
