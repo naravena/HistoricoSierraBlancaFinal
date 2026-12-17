@@ -24,7 +24,11 @@ function consultaGmail(config) {
 
 function cuerpoPlano(part) {
   if (part.mimeType === "text/plain" && !part.filename && part.body?.data) {
-    return Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString("UTF-8");
+    const data = part.body.data;
+    if (typeof data !== "string") return Utilities.newBlob(data).getDataAsString("UTF-8");
+    const encoded = data.replace(/\s/g, "");
+    const padded = encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=");
+    return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString("UTF-8");
   }
   for (const child of part.parts || []) {
     const text = cuerpoPlano(child);
