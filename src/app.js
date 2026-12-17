@@ -1,3 +1,4 @@
+const { createHash, timingSafeEqual } = require("node:crypto");
 const { bridgeSecret, requireBridgeSecret, rawHistory } = require("../haos-bridge/history");
 const { summary } = require("../haos-bridge/summary");
 require("dotenv").config();
@@ -68,7 +69,17 @@ app.get("/api/auth/me", auth.middleware, (_req, res) => res.json({ ok: true }));
 
 // Prueba de lectura cruda desde Home Assistant. Solo lectura; no consulta Turso.
 app.get("/api/ha/raw", auth.middleware, (req, res) => rawHistory(req, res));
-app.get("/api/ha/summary", auth.middleware, (req, res) => summary(req, res));
+function autorizarSumatorio(req, res, next) {
+  const configuredHash = process.env.BILLING_SUMMARY_TOKEN_SHA256 || "";
+  const bearer = /^Bearer ([a-f0-9]{64})$/i.exec(req.get("Authorization") || "");
+  if (bearer && /^[a-f0-9]{64}$/i.test(configuredHash)) {
+    const received = createHash("sha256").update(bearer[1]).digest();
+    if (timingSafeEqual(received, Buffer.from(configuredHash, "hex"))) return next();
+  }
+  return auth.middleware(req, res, next);
+}
+
+app.get("/api/ha/summary", autorizarSumatorio, (req, res) => summary(req, res));
 
 app.get("/api/consumo", auth.middleware, async (req, res, next) => {
   try {
